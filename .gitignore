@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Go
+backend/server
+backend/timbangan
+
+# Env files (the template is .env.example)
+.env
+.env.local
+*.env
+!.env.example
+
+# Per-server local override (e.g. a different port mapping) - never committed
+docker-compose.override.yml
+
+# Database backups made by scripts/backup_db.sh
+backups/
+
+# Client reference files (large, client-owned: .xlsx, .pptx, .docx). Keep them outside the repo.
+docs/reference/*.xlsx
+docs/reference/*.pptx
+docs/reference/*.docx
+docs/reference/*.pdf
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store

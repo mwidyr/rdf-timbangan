@@ -1,0 +1,52 @@
+# Local development stack: Postgres + Go API + Vite dev server with hot reload.
+#   docker compose up --build
+# Frontend: http://localhost:5173   API: http://localhost:8080/api   DB: localhost:5432
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: timbangan
+      TZ: Asia/Jakarta
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d timbangan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/timbangan?sslmode=disable
+      JWT_SECRET: dev-secret-change-me
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin-dev-password
+      PORT: 8080
+      TZ: Asia/Jakarta
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8080/api
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+    depends_on:
+      - backend
+
+volumes:
+  db_data:

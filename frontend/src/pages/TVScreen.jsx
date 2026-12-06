@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
+import { api } from '../api.js'
+
+// The panel is 384 x 192 px (client, 3 Dec 2026). The layout is drawn at exactly that size and
+// scaled to whatever viewport it is shown in, so on the real panel the scale is 1 and on a PC the
+// same screen can be previewed.
+const W = 384
+const H = 192
+
+export const SCREEN_TITLES = {
+  lama: 'Hanggar Sampah Lama',
+  baru: 'Hanggar Sampah Baru',
+  kontrol: 'Control Room',
+}
+
+const tonFmt = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const ton = (kg) => tonFmt.format(kg / 1000)
+const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' })
+
+function Column({ tone, label, figure }) {
+  return (
+    <div className={`tv-col ${tone}`}>
+      <div className="tv-label">{label}</div>
+      <div className="tv-value">{figure ? ton(figure.net_kg) : '-'}</div>
+      <div className="tv-unit">ton</div>
+      <div className="tv-trips">{figure ? `${figure.trips} rit` : ''}</div>
+    </div>
+  )
+}
+
+// Public, read-only production screen: raw material in, processing, final output, for today. It keeps
+// the last numbers on screen and says so when the server cannot be reached.
+export default function TVScreen() {
+  const { slug } = useParams()
+  // The token rides in the URL fragment (#token=...), which a browser never sends to the server, so it
+  // stays out of nginx and backend logs; the API call carries it in a header.
+  const token = new URLSearchParams(useLocation().hash.replace(/^#/, '')).get('token') || ''
+  const [data, setData] = useState(null)
+  const [offline, setOffline] = useState(false)
+  const [denied, setDenied] = useState(false)
+  const [fit, setFit] = useState({ scale: 1, x: 0, y: 0 })
+  const timer = useRef(null)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get(`/tv/${encodeURIComponent(slug)}`, { headers: { 'X-Screen-Token': token } })
+      setData(res.data)
+      setOffline(false)
+      setDenied(false)
+      return res.data.refresh_seconds
+    } catch (err) {
+      if (err?.response?.status === 403) setDenied(true)
+      else setOffline(true)
+      return undefined
+    }
+  }, [slug, token])
+
+  useEffect(() => {
+    let alive = true
+    const tick = async () => {
+      const seconds = await load()
+      if (alive) timer.current = setTimeout(tick, (seconds || 60) * 1000)
+    }
+    tick()
+    return () => {
+      alive = false
+      clearTimeout(timer.current)
+    }
+  }, [load])
+
+  useEffect(() => {
+    // Centered, so a viewport with another aspect ratio gets bars instead of a stage in a corner.
+    const place = () => {
+      const scale = Math.min(window.innerWidth / W, window.innerHeight / H)
+      setFit({ scale, x: (window.innerWidth - W * scale) / 2, y: (window.innerHeight - H * scale) / 2 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [])
+
+  const title = SCREEN_TITLES[slug] || 'Layar Produksi'
+  return (
+    <div className="tv-root">
+      <div className="tv-stage" style={{ width: W, height: H, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})` }}>
+        <header className="tv-head">
+          <h1>{title}</h1>
+          <span>{denied ? '' : data ? clock(data.updated_at) : ''}</span>
+        </header>
+        {denied ? (
+          <p className="tv-msg" role="alert">Tautan layar tidak valid</p>
+        ) : (
+          <div className="tv-cols">
+            <Column tone="in" label="BAHAN BAKU MASUK" figure={data?.incoming} />
+            <Column tone="proc" label="PROSES" figure={data?.processing} />
+            <Column tone="out" label="HASIL AKHIR" figure={data?.output} />
+          </div>
+        )}
+        {offline && <div className="tv-offline" role="status">TIDAK TERHUBUNG</div>}
+      </div>
+    </div>
+  )
+}
