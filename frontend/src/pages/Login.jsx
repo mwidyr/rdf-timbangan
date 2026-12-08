@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { errorMessage } from '../api.js'
 import Icon from '../components/Icon.jsx'
+import Logos from '../components/Logos.jsx'
 import PasswordInput from '../components/PasswordInput.jsx'
 import { useAuth } from '../auth.jsx'
 
@@ -30,6 +31,7 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={submit}>
+        <Logos className="logos-login" />
         <div className="login-brand">
           <Icon name="leaf" size={44} />
           <div>

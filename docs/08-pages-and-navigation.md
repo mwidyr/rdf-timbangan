@@ -92,6 +92,7 @@ Detail: `05-dashboard-spec.md` bagian 4.
 - **Filter dan keadaan**: filter tanggal/shift yang dipilih bertahan saat pindah tab di sesi yang sama.
 - **Keadaan kosong, memuat, dan error** ditampilkan jelas di setiap tabel dan kartu (bukan layar putih).
 - **Responsif**: nyaman di PC kantor (utama) dan tablet; layar videotron diuji di resolusi layar penuh.
+- **Logo mitra**: tiga logo (DLH, UPST, K3, urutan permintaan client) tampil berdampingan di atas kartu Login, di kiri judul pada header atas setiap halaman (disembunyikan di layar lebih sempit dari 560 px), dan di kiri header layar videotron. Tidak ada di sidebar yang navy. Semua header halaman berwarna putih (termasuk Monitoring), jadi logo dipasang apa adanya tanpa pelat. Di header videotron yang navy, logo berada di atas pelat putih karena logo UPST dan tulisan DLH gelap. Berkas ada di `frontend/src/assets/logos/` (latar sudah transparan, tinggi 240 px); komponennya `components/Logos.jsx`. Di panel fisik 384×192 logo setinggi 20 px terbaca sebagai lambang, bukan teks; perlu dilihat di panel asli.
 - **Bahasa UI**: Indonesia. Teks UI di satu tempat (berkas teks/i18n) agar mudah diubah.
 - **Zona waktu**: semua waktu ditampilkan Asia/Jakarta.
 - **Pelihat**: tidak ada tombol tulis/unduh/pengaturan; boleh menyeleksi dan menyalin teks (keputusan pemilik); API tetap menjadi penegak aturan.

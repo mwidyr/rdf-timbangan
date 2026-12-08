@@ -4,6 +4,7 @@ import { useAuth } from '../auth.jsx'
 import { visibleSettings, visibleTabs } from '../nav.js'
 import { ROLE_LABELS } from '../text.js'
 import Icon from './Icon.jsx'
+import Logos from './Logos.jsx'
 import { useBadge } from './useBadge.js'
 
 const TITLES = {
@@ -61,7 +62,7 @@ export default function Layout() {
   const [title, subtitle] = TITLES[pathname] || [(current?.label || 'Pengaturan').toUpperCase(), 'RDF Plant Bantargebang']
 
   return (
-    <div className={'shell' + (navOpen ? ' nav-open' : '') + (pathname === '/monitoring' ? ' dash-dark' : '')}>
+    <div className={'shell' + (navOpen ? ' nav-open' : '')}>
       <aside className="sidebar" id="sidebar" ref={sidebarRef}>
         <div className="brand">
           <Icon name="leaf" size={40} />
@@ -96,6 +97,7 @@ export default function Layout() {
           <button type="button" className="icon-btn" ref={menuBtn} aria-label="Menu" aria-controls="sidebar" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>
             <Icon name="menu" size={24} />
           </button>
+          <Logos className="logos-top" />
           <div className="page-title">
             <div className="title">{title}</div>
             <span>{subtitle}</span>

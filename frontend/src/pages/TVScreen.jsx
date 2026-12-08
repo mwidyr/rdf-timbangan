@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { api } from '../api.js'
+import Logos from '../components/Logos.jsx'
 
 // The panel is 384 x 192 px (client, 3 Dec 2026). The layout is drawn at exactly that size and
 // scaled to whatever viewport it is shown in, so on the real panel the scale is 1 and on a PC the
@@ -85,6 +86,7 @@ export default function TVScreen() {
     <div className="tv-root">
       <div className="tv-stage" style={{ width: W, height: H, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})` }}>
         <header className="tv-head">
+          <Logos className="logos-tv" />
           <h1>{title}</h1>
           <span>{denied ? '' : data ? clock(data.updated_at) : ''}</span>
         </header>
