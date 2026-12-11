@@ -31,23 +31,18 @@ func (e *env) screens(tok string) map[string]string {
 	return out
 }
 
-// Today in the tests is 12 Nov 2026. Worked out by hand:
-//
-//	MSW receipt 7250 kg; RDF MSW to storage 17880 kg; RDF MSW delivered 17880 kg (never counted);
-//	RDF LFW 5000 kg; BAHAN BAKU LFW feed |40000-10000| = 30000 kg; humus residue 17880 kg (LFW plant).
+// Today in the tests is 12 Nov 2026. Worked out by hand: Fresh Waste 7250 kg from Cengkareng (Jakarta
+// Barat), TPS 3R |6000-2000| = 4000 kg from Cakung (Jakarta Timur); production and deliveries are
+// never shown on a screen (client, 10 Dec 2026), and yesterday's receipts do not count.
 func TestTVScreensFiguresAndToken(t *testing.T) {
 	e := newEnv(t)
 	f := e.setup()
 	e.mustCreate("/api/receipts/", f.managerTok, f.receipt(12, 9, 0))
+	e.mustCreate("/api/receipts/", f.managerTok, clone(f.receipt(12, 10, 0), map[string]any{
+		"category_id": f.catTPS, "origin_id": f.originCakung, "weight_in_kg": 6000, "weight_out_kg": 2000, "time_out": at(12, 10, 20)}))
+	e.mustCreate("/api/receipts/", f.managerTok, f.receipt(11, 9, 0))
 	e.mustCreate("/api/outputs/", f.managerTok, f.output(12, 9, 0, f.locStorage))
 	e.mustCreate("/api/outputs/", f.managerTok, f.output(12, 10, 0, f.locOfftaker))
-	out := func(cat string, in, outW int) {
-		e.mustCreate("/api/outputs/", f.managerTok, clone(f.output(12, 11, 0, f.locStorage), map[string]any{
-			"category_id": e.idByName("output_categories", cat), "weight_in_kg": in, "weight_out_kg": outW, "time_out": at(12, 11, 20)}))
-	}
-	out("RDF LFW", 8000, 3000)
-	out("BAHAN BAKU LFW", 40000, 10000)
-	out("RESIDU HUMUSOIL", 13120, 31000)
 
 	tokens := e.screens(f.managerTok)
 	if len(tokens) != 3 {
@@ -55,19 +50,27 @@ func TestTVScreensFiguresAndToken(t *testing.T) {
 	}
 	get := func(slug, token string) resp { return e.tvGet(slug, token) }
 
-	for slug, want := range map[string][6]int{ // incoming kg/trips, processing kg/trips, output kg/trips
-		"baru":    {7250, 1, 0, 0, 17880, 1},
-		"lama":    {30000, 1, 17880, 1, 5000, 1},
-		"kontrol": {37250, 2, 17880, 1, 22880, 2},
-	} {
+	for _, slug := range []string{"baru", "lama", "kontrol"} {
 		r := get(slug, tokens[slug])
 		if r.Code != 200 {
 			t.Fatalf("%s: %d %s", slug, r.Code, r.Body)
 		}
 		d := r.JSON(t)
-		got := [6]int{kg(d, "incoming"), trips(d, "incoming"), kg(d, "processing"), trips(d, "processing"), kg(d, "output"), trips(d, "output")}
-		if got != want || d["date"] != "2026-11-12" {
-			t.Errorf("%s: got %v on %v, want %v", slug, got, d["date"], want)
+		if kg(d, "fresh_waste") != 7250 || trips(d, "fresh_waste") != 1 || kg(d, "tps3r") != 4000 || trips(d, "tps3r") != 1 || d["date"] != "2026-11-12" {
+			t.Errorf("%s: %v", slug, d)
+		}
+		fw := d["fresh_waste"].(map[string]any)["regions"].([]any)
+		tps := d["tps3r"].(map[string]any)["regions"].([]any)
+		if len(fw) != 1 || fw[0].(map[string]any)["region"] != "JAKARTA BARAT" || num(fw[0].(map[string]any), "net_kg") != 7250 {
+			t.Errorf("%s fresh waste regions: %v", slug, fw)
+		}
+		if len(tps) != 1 || tps[0].(map[string]any)["region"] != "JAKARTA TIMUR" || num(tps[0].(map[string]any), "net_kg") != 4000 {
+			t.Errorf("%s tps 3r regions: %v", slug, tps)
+		}
+		for _, gone := range []string{"incoming", "processing", "output"} {
+			if _, ok := d[gone]; ok {
+				t.Errorf("%s still exposes %s", slug, gone)
+			}
 		}
 	}
 

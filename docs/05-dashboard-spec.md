@@ -90,6 +90,8 @@ Laporan penerimaan dan produksi **dipisah per kategori produk** (slide 29). Deta
 
 ## 4. Mode videotron
 
+> Diperbarui 10 Des 2026: isi layar menjadi penerimaan Fresh Waste dan TPS 3R per wilayah hari ini (sama untuk ketiga layar); lihat `12-perubahan-masukan-client-des-2026.md` bagian 9. Catatan 3 Des di bawah tentang tiga angka produksi sudah tidak berlaku.
+>
 > Diperbarui 3 Des 2026: layar menjadi 384×192 px, tiga layar (`lama`, `baru`, `kontrol`), hanya tiga angka produksi hari ini, tautan bertoken. Rincian terbaru ada di `12-perubahan-masukan-client-des-2026.md` bagian 8; teks di bawah ini adalah rencana awal.
 
 Dua layar: **hanggar sampah lama (LFW)** dan **hanggar sampah baru (MSW)**.

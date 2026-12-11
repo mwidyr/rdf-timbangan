@@ -29,15 +29,28 @@ type tvFigure struct {
 	Trips int64 `json:"trips"`
 }
 
+type tvRegion struct {
+	Region string `json:"region"`
+	tvFigure
+}
+
+// tvReceived is one receipt category's total for today and its split per region.
+type tvReceived struct {
+	tvFigure
+	Regions []tvRegion `json:"regions"`
+}
+
+// TVSummary shows waste received from the regions today: Fresh Waste and TPS 3R, each with a total
+// and a per-region split. Every screen shows the same content (the receipt data is not tied to a
+// hanggar); Plant is kept so the screen list in Pengaturan still reads the same.
 type TVSummary struct {
-	Name           string   `json:"name"`
-	Plant          string   `json:"plant"`
-	Date           string   `json:"date"`
-	UpdatedAt      string   `json:"updated_at"`
-	RefreshSeconds int      `json:"refresh_seconds"`
-	Incoming       tvFigure `json:"incoming"`   // raw material in: waste received (MSW) or landfill-mining feed (LFW)
-	Processing     tvFigure `json:"processing"` // intermediate products and residue made today
-	Output         tvFigure `json:"output"`     // final RDF produced (not yet delivered)
+	Name           string     `json:"name"`
+	Plant          string     `json:"plant"`
+	Date           string     `json:"date"`
+	UpdatedAt      string     `json:"updated_at"`
+	RefreshSeconds int        `json:"refresh_seconds"`
+	FreshWaste     tvReceived `json:"fresh_waste"`
+	TPS3R          tvReceived `json:"tps3r"`
 }
 
 // Get answers GET /api/tv/{slug} with the screen token in the X-Screen-Token header. The token is
@@ -55,45 +68,37 @@ func (h *TVHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	now := clock(h.Now)
 	today := timeutil.DateOf(now).Format("2006-01-02")
-	out := TVSummary{Name: name, Plant: plant, Date: today, UpdatedAt: now.In(timeutil.Location).Format(time.RFC3339), RefreshSeconds: h.RefreshSeconds}
+	out := TVSummary{Name: name, Plant: plant, Date: today, UpdatedAt: now.In(timeutil.Location).Format(time.RFC3339), RefreshSeconds: h.RefreshSeconds,
+		FreshWaste: tvReceived{Regions: []tvRegion{}}, TPS3R: tvReceived{Regions: []tvRegion{}}}
 
-	// Raw material: waste-in receipts of the plant plus the LFW feed output category.
-	if err := h.Pool.QueryRow(r.Context(), `SELECT count(*), COALESCE(sum(t.net_kg), 0)
-		FROM receipts t JOIN receipt_categories rc ON rc.id = t.category_id
-		WHERE t.tx_date = $1::date AND rc.counts_as_waste_in AND ($2 = 'gabungan' OR rc.plant = $2)`, today, plant).Scan(&out.Incoming.Trips, &out.Incoming.NetKg); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "could not load the screen")
-		return
-	}
-	rows, err := h.Pool.Query(r.Context(), `SELECT
-			CASE WHEN upper(oc.name) = 'BAHAN BAKU LFW' THEN 'incoming'
-			     WHEN upper(oc.name) IN ('RDF MSW', 'RDF LFW') THEN 'output'
-			     ELSE 'processing' END,
-			count(*), COALESCE(sum(t.net_kg), 0)
-		FROM outputs t JOIN output_categories oc ON oc.id = t.category_id JOIN locations l ON l.id = t.location_id
-		WHERE t.tx_date = $1::date AND NOT l.is_offtaker AND oc.flow IN ('production', 'residue', 'dual_process')
-		  AND ($2 = 'gabungan' OR oc.plant = $2)
-		GROUP BY 1`, today, plant)
+	// Regions come in master-data order (the admin's sort order), so the screen reads the same every day.
+	rows, err := h.Pool.Query(r.Context(), `SELECT lower(rc.name), COALESCE(g.name, '(tanpa wilayah)'), count(*), COALESCE(sum(t.net_kg), 0)
+		FROM receipts t JOIN receipt_categories rc ON rc.id = t.category_id LEFT JOIN regions g ON g.id = t.region_id
+		WHERE t.tx_date = $1::date AND lower(rc.name) IN ('fresh waste', 'tps 3r')
+		GROUP BY 1, 2, g.sort_order ORDER BY g.sort_order NULLS LAST, 2`, today)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "could not load the screen")
 		return
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var kind string
-		var f tvFigure
-		if err := rows.Scan(&kind, &f.Trips, &f.NetKg); err != nil {
+		var cat string
+		var x tvRegion
+		if err := rows.Scan(&cat, &x.Region, &x.Trips, &x.NetKg); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "could not load the screen")
 			return
 		}
-		switch kind {
-		case "incoming":
-			out.Incoming.Trips += f.Trips
-			out.Incoming.NetKg += f.NetKg
-		case "output":
-			out.Output = f
-		default:
-			out.Processing = f
+		dst := &out.FreshWaste
+		if cat == "tps 3r" {
+			dst = &out.TPS3R
 		}
+		dst.Trips += x.Trips
+		dst.NetKg += x.NetKg
+		dst.Regions = append(dst.Regions, x)
+	}
+	if err := rows.Err(); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "could not load the screen")
+		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, out)

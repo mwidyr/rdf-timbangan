@@ -366,3 +366,92 @@ func TestDashboardDriverKPI(t *testing.T) {
 		t.Errorf("plant filter applies to the driver KPI: %v", lfw)
 	}
 }
+
+// Per-plant blocks of the Beranda (client notes, 10 Dec 2026). Worked out by hand from
+// seedDashboard plus a BAHAN BAKU LFW feed of |40000 - 10000| = 30000 kg:
+//
+//	MSW: raw material = Fresh Waste 14500 + TPS 3R 4000 = 18500 kg (3 trips); RDF MSW 35760 kg; no residue.
+//	LFW: raw material 30000 kg; RDF LFW 5000 kg; residue 17880 kg (humus soil).
+//
+// Deliveries to the offtaker never count as plant production.
+func TestDashboardPlantBlocks(t *testing.T) {
+	e := newEnv(t)
+	f := e.setup()
+	e.seedDashboard(f)
+	feed := e.idByName("output_categories", "BAHAN BAKU LFW")
+	e.mustCreate("/api/outputs/", f.managerTok, clone(f.output(10, 8, 0, f.locStorage), map[string]any{
+		"category_id": feed, "weight_in_kg": 40000, "weight_out_kg": 10000, "time_out": at(10, 8, 20)}))
+	q := "?date_from=2026-11-10&date_to=2026-11-10&plant="
+
+	want := map[string][3]int{ // raw, residue, rdf
+		"msw": {18500, 0, 35760},
+		"lfw": {30000, 17880, 5000},
+	}
+	d := e.dash(f.managerTok, q+"gabungan")
+	for plant, w := range want {
+		got := [3]int{kg(d, "plants", plant, "raw_material"), kg(d, "plants", plant, "residue"), kg(d, "plants", plant, "rdf")}
+		if got != w {
+			t.Errorf("gabungan %s block: got %v, want %v", plant, got, w)
+		}
+	}
+	if trips(d, "plants", "msw", "raw_material") != 3 {
+		t.Errorf("msw raw material trips: %d", trips(d, "plants", "msw", "raw_material"))
+	}
+	// Under a plant filter the other plant's block is empty.
+	m := e.dash(f.managerTok, q+"msw")
+	if kg(m, "plants", "lfw", "raw_material") != 0 || kg(m, "plants", "lfw", "rdf") != 0 || kg(m, "plants", "msw", "rdf") != 35760 {
+		t.Errorf("msw filter: %v", m["plants"])
+	}
+}
+
+// Penerimaan Wilayah: Fresh Waste and TPS 3R per region and origin, always both categories in a fixed
+// order, today by default. From seedDashboard on 10 Nov: Fresh Waste 7250 x2 from Cengkareng (Jakarta
+// Barat); TPS 3R 4000 from Cakung (Jakarta Timur). 11 Nov adds one Fresh Waste of 7250 kg.
+func TestDashboardRegions(t *testing.T) {
+	e := newEnv(t)
+	f := e.setup()
+	e.seedDashboard(f)
+	get := func(tok, q string) map[string]any {
+		t.Helper()
+		r := e.do("GET", "/api/dashboard/regions"+q, tok, nil)
+		if r.Code != 200 {
+			t.Fatalf("regions%s: %d %s", q, r.Code, r.Body)
+		}
+		return r.JSON(t)
+	}
+	d := get(f.viewerTok, "?date_from=2026-11-10&date_to=2026-11-10")
+	cats := d["categories"].([]any)
+	if len(cats) != 2 || cats[0].(map[string]any)["category"] != "Fresh Waste" || cats[1].(map[string]any)["category"] != "TPS 3R" {
+		t.Fatalf("categories: %v", cats)
+	}
+	fw, tps := cats[0].(map[string]any), cats[1].(map[string]any)
+	if kg(fw, "total") != 14500 || trips(fw, "total") != 2 || kg(tps, "total") != 4000 {
+		t.Errorf("totals: %v %v", fw["total"], tps["total"])
+	}
+	fwr := fw["regions"].([]any)
+	if len(fwr) != 1 || fwr[0].(map[string]any)["region"] != "JAKARTA BARAT" || num(fwr[0].(map[string]any), "net_kg") != 14500 {
+		t.Errorf("fresh waste regions: %v", fwr)
+	}
+	org := fwr[0].(map[string]any)["origins"].([]any)
+	if len(org) != 1 || org[0].(map[string]any)["origin"] != "CENGKARENG" || num(org[0].(map[string]any), "trips") != 2 {
+		t.Errorf("fresh waste origins: %v", org)
+	}
+	if r := tps["regions"].([]any); len(r) != 1 || r[0].(map[string]any)["region"] != "JAKARTA TIMUR" {
+		t.Errorf("tps 3r regions: %v", r)
+	}
+
+	// A range adds the 11 Nov receipt; a quiet day still returns both (empty) categories.
+	if got := kg(get(f.managerTok, "?date_from=2026-11-10&date_to=2026-11-11")["categories"].([]any)[0].(map[string]any), "total"); got != 21750 {
+		t.Errorf("two days of fresh waste: %d", got)
+	}
+	quiet := get(f.managerTok, "?date_from=2026-01-01&date_to=2026-01-01")["categories"].([]any)
+	if len(quiet) != 2 || len(quiet[0].(map[string]any)["regions"].([]any)) != 0 {
+		t.Errorf("quiet day: %v", quiet)
+	}
+	if r := e.do("GET", "/api/dashboard/regions", "", nil); r.Code != 401 {
+		t.Errorf("no login: %d", r.Code)
+	}
+	if r := e.do("GET", "/api/dashboard/regions?date_from=2026-11-11&date_to=2026-11-10", f.managerTok, nil); r.Code != 422 {
+		t.Errorf("reversed range: %d", r.Code)
+	}
+}

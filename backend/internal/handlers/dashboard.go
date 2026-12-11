@@ -56,6 +56,20 @@ type Figures struct {
 	Outputs  Agg `json:"outputs"`
 }
 
+// PlantBlock is the Bahan Baku / Residu / Hasil Produksi trio the Beranda shows per plant.
+// Bahan Baku MSW is the waste received from the regions (Fresh Waste and TPS 3R, which the client
+// counts as MSW feed); Bahan Baku LFW is the "BAHAN BAKU LFW" output category.
+type PlantBlock struct {
+	RawMaterial Agg `json:"raw_material"`
+	Residue     Agg `json:"residue"`
+	RDF         Agg `json:"rdf"`
+}
+
+type PlantBlocks struct {
+	MSW PlantBlock `json:"msw"`
+	LFW PlantBlock `json:"lfw"`
+}
+
 type ShiftFigures struct {
 	Shift int `json:"shift"`
 	Figures
@@ -97,7 +111,9 @@ type DashboardResponse struct {
 		DateTo      string `json:"date_to"`
 		Granularity string `json:"granularity"`
 	} `json:"period"`
-	Plant  string         `json:"plant"`
+	Plant string `json:"plant"`
+	// Plants splits the same filtered data per plant, so the Gabungan tab can show both blocks from one call.
+	Plants PlantBlocks    `json:"plants"`
 	Totals Figures        `json:"totals"`
 	Shifts []ShiftFigures `json:"shifts"`
 	// EfficiencyPct is nil when no waste was received in the period (no division by zero).
@@ -212,18 +228,18 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Receipts per shift and category.
 	rows, err := h.Pool.Query(ctx, `
-		SELECT t.shift, rc.name, rc.counts_as_waste_in, count(*), COALESCE(sum(t.net_kg), 0)
-		FROM receipts t JOIN receipt_categories rc ON rc.id = t.category_id`+fr.where()+` GROUP BY 1, 2, 3`, fr.args...)
+		SELECT t.shift, rc.name, rc.counts_as_waste_in, rc.plant, count(*), COALESCE(sum(t.net_kg), 0)
+		FROM receipts t JOIN receipt_categories rc ON rc.id = t.category_id`+fr.where()+` GROUP BY 1, 2, 3, 4`, fr.args...)
 	if err != nil {
 		fail(err)
 		return
 	}
 	for rows.Next() {
 		var shift int
-		var name string
+		var name, catPlant string
 		var wasteIn bool
 		var trips, kg int64
-		if err := rows.Scan(&shift, &name, &wasteIn, &trips, &kg); err != nil {
+		if err := rows.Scan(&shift, &name, &wasteIn, &catPlant, &trips, &kg); err != nil {
 			rows.Close()
 			fail(err)
 			return
@@ -232,6 +248,9 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 		s.Receipts.add(kg, trips)
 		if wasteIn {
 			s.WasteIn.add(kg, trips)
+			if catPlant == "msw" {
+				resp.Plants.MSW.RawMaterial.add(kg, trips)
+			}
 		}
 		if strings.EqualFold(name, "Fresh Waste") {
 			s.FreshWaste.add(kg, trips)
@@ -241,8 +260,8 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	// 2. Outputs per shift, category and destination kind.
 	rows, err = h.Pool.Query(ctx, `
-		SELECT t.shift, oc.name, oc.flow, l.is_offtaker, count(*), COALESCE(sum(t.net_kg), 0)
-		FROM outputs t JOIN output_categories oc ON oc.id = t.category_id JOIN locations l ON l.id = t.location_id`+fo.where()+` GROUP BY 1, 2, 3, 4`, fo.args...)
+		SELECT t.shift, oc.name, oc.flow, oc.plant, l.is_offtaker, count(*), COALESCE(sum(t.net_kg), 0)
+		FROM outputs t JOIN output_categories oc ON oc.id = t.category_id JOIN locations l ON l.id = t.location_id`+fo.where()+` GROUP BY 1, 2, 3, 4, 5`, fo.args...)
 	if err != nil {
 		fail(err)
 		return
@@ -251,10 +270,10 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 	var prodOrder []string
 	for rows.Next() {
 		var shift int
-		var name, flow string
+		var name, flow, catPlant string
 		var offtaker bool
 		var trips, kg int64
-		if err := rows.Scan(&shift, &name, &flow, &offtaker, &trips, &kg); err != nil {
+		if err := rows.Scan(&shift, &name, &flow, &catPlant, &offtaker, &trips, &kg); err != nil {
 			rows.Close()
 			fail(err)
 			return
@@ -265,16 +284,23 @@ func (h *DashboardHandler) Get(w http.ResponseWriter, r *http.Request) {
 			s.Delivered.add(kg, trips)
 			continue
 		}
+		block := map[string]*PlantBlock{"msw": &resp.Plants.MSW, "lfw": &resp.Plants.LFW}[catPlant]
 		if flow == "residue" {
 			s.Residue.add(kg, trips)
+			if block != nil {
+				block.Residue.add(kg, trips)
+			}
 		}
 		switch {
 		case strings.EqualFold(name, "BAHAN BAKU LFW"):
 			s.LFWFeed.add(kg, trips)
+			resp.Plants.LFW.RawMaterial.add(kg, trips)
 		case strings.EqualFold(name, "RDF MSW"):
 			s.RDFMSW.add(kg, trips)
+			resp.Plants.MSW.RDF.add(kg, trips)
 		case strings.EqualFold(name, "RDF LFW"):
 			s.RDFLFW.add(kg, trips)
+			resp.Plants.LFW.RDF.add(kg, trips)
 		}
 		key := flow + "|" + name
 		if prod[key] == nil {

@@ -18,6 +18,10 @@ const figures = (o = {}) => ({ fresh_waste: zero, waste_in: zero, rdf_msw: zero,
 const DASH = {
   period: { date_from: '2026-11-10', date_to: '2026-11-10', granularity: 'day' },
   totals: figures({ fresh_waste: agg(14500, 2), waste_in: agg(18500, 3), rdf_msw: agg(35760, 2), rdf_lfw: agg(5000, 1), delivered: agg(17880, 1), residue: agg(17880, 1), receipts: agg(18500, 3), outputs: agg(76520, 5) }),
+  plants: {
+    msw: { raw_material: agg(18500, 3), residue: zero, rdf: agg(35760, 2) },
+    lfw: { raw_material: zero, residue: agg(17880, 1), rdf: agg(5000, 1) },
+  },
   by_driver: [{ driver: 'YAHYA', net_kg: 76520, trips: 5 }, { driver: 'BUDI', net_kg: 10000, trips: 1 }],
   shifts: [
     { shift: 1, ...figures({ fresh_waste: agg(7250, 1), rdf_msw: agg(17880, 1) }) },
@@ -39,12 +43,20 @@ const DASH = {
   latest: [{ kind: 'receipt', id: 1, tx_date: '2026-11-10', shift: 1, time_in: '2026-11-10T09:00:00+07:00', time_out: '2026-11-10T09:20:00+07:00', category: 'Fresh Waste', plate_no: 'B 9204 PJA', place: 'CENGKARENG', weight_in_kg: 12480, weight_out_kg: 5230, net_kg: 7250, operator_in: 'ANDI', verification_status: 'belum_diverifikasi' }],
 }
 const NOTARGETS = { waste_in_kg: null, rdf_produced_kg: null, rdf_delivered_kg: null, operating_days: null, daily_rdf_msw_kg: null, daily_rdf_lfw_kg: null, daily_trips: null, daily_vehicles: null, efficiency_pct: 90 }
-const EMPTY = { ...DASH, by_driver: [], targets: NOTARGETS, stock: [], stock_total_kg: 0, totals: figures(), shifts: [1, 2, 3].map((shift) => ({ shift, ...figures() })), efficiency_pct: null, operating_days: 0, trends: { receipts: [], production: [], deliveries: [] }, by_region: [], production_by_category: [], deliveries_by_offtaker: [], latest: [] }
+const EMPTY = { ...DASH, plants: { msw: { raw_material: zero, residue: zero, rdf: zero }, lfw: { raw_material: zero, residue: zero, rdf: zero } }, by_driver: [], targets: NOTARGETS, stock: [], stock_total_kg: 0, totals: figures(), shifts: [1, 2, 3].map((shift) => ({ shift, ...figures() })), efficiency_pct: null, operating_days: 0, trends: { receipts: [], production: [], deliveries: [] }, by_region: [], production_by_category: [], deliveries_by_offtaker: [], latest: [] }
 
 const masters = { 'receipt-categories': [{ id: 1, name: 'Fresh Waste', is_active: true }], regions: [{ id: 1, name: 'JAKARTA BARAT', is_active: true }], origins: [{ id: 1, name: 'CENGKARENG', region_id: 1, is_active: true }], locations: [], 'production-lines': [] }
 
+const REGIONS = {
+  date_from: '2026-11-10', date_to: '2026-11-10',
+  categories: [
+    { category: 'Fresh Waste', total: agg(14500, 2), regions: [{ region: 'JAKARTA BARAT', net_kg: 14500, trips: 2, origins: [{ origin: 'CENGKARENG', net_kg: 14500, trips: 2 }] }] },
+    { category: 'TPS 3R', total: agg(4000, 1), regions: [{ region: 'JAKARTA TIMUR', net_kg: 4000, trips: 1, origins: [{ origin: 'CAKUNG', net_kg: 4000, trips: 1 }] }] },
+  ],
+}
+
 function answer(dash) {
-  get.mockImplementation((url) => Promise.resolve({ data: url.startsWith('/master/') ? masters[url.split('/')[2]] : dash }))
+  get.mockImplementation((url) => Promise.resolve({ data: url === '/dashboard/regions' ? REGIONS : url.startsWith('/master/') ? masters[url.split('/')[2]] : dash }))
 }
 function renderPage(page, role = 'plant_manager') {
   const value = { user: { id: 1, role, full_name: 'X' }, loading: false }
@@ -66,14 +78,60 @@ beforeEach(() => {
 })
 
 describe('Beranda', () => {
-  it('shows the production cards and marks the ones with no transaction as not yet in the dashboard', async () => {
+  it('shows the Bahan Baku, Residu and Hasil Produksi blocks per plant and marks empty cards as not yet in the dashboard', async () => {
     answer(DASH)
     renderPage(<Beranda />)
-    const residue = await screen.findByTestId('card-residue')
-    expect(within(residue).getByText('17,88')).toBeInTheDocument()
-    expect(within(residue).queryByText('Belum Masuk Dashboard')).not.toBeInTheDocument()
-    expect(within(screen.getByTestId('card-production')).getByText('40,76')).toBeInTheDocument()
-    expect(within(screen.getByTestId('card-lfw-feed')).getByText('Belum Masuk Dashboard')).toHaveAttribute('title', expect.stringContaining('BAHAN BAKU LFW'))
+    const msw = await screen.findByTestId('block-msw')
+    expect(within(within(msw).getByTestId('msw-raw')).getByText('18,50')).toBeInTheDocument()
+    expect(within(within(msw).getByTestId('msw-rdf')).getByText('35,76')).toBeInTheDocument()
+    expect(within(within(msw).getByTestId('msw-residue')).getByText('Belum Masuk Dashboard')).toBeInTheDocument()
+    const lfw = screen.getByTestId('block-lfw')
+    expect(within(within(lfw).getByTestId('lfw-residue')).getByText('17,88')).toBeInTheDocument()
+    expect(within(within(lfw).getByTestId('lfw-raw')).getByText('Belum Masuk Dashboard')).toHaveAttribute('title', expect.stringContaining('BAHAN BAKU LFW'))
+  })
+
+  it('Gabungan keeps the combined row named "MSW dan LFW" above both blocks; one plant shows only its block', async () => {
+    answer(DASH)
+    renderPage(<Beranda />)
+    await screen.findByTestId('block-msw')
+    expect(within(screen.getByTestId('both-raw')).getByText('Bahan Baku MSW dan LFW')).toBeInTheDocument()
+    expect(within(screen.getByTestId('both-raw')).getByText('18,50')).toBeInTheDocument()
+    expect(within(screen.getByTestId('both-residue')).getByText('17,88')).toBeInTheDocument()
+    expect(within(screen.getByTestId('both-rdf')).getByText('40,76')).toBeInTheDocument() // 35,76 + 5,00
+    fireEvent.click(screen.getByRole('button', { name: 'LFW' }))
+    await waitFor(() => expect(screen.queryByTestId('block-msw')).not.toBeInTheDocument())
+    expect(screen.getByTestId('block-lfw')).toBeInTheDocument()
+    expect(screen.queryByTestId('both-raw')).not.toBeInTheDocument()
+  })
+
+  it('shows the Pengiriman panel with ITP and SBI tonnage and trips, SBI at zero when nothing was sent', async () => {
+    answer({ ...DASH, deliveries_by_offtaker: [
+      { offtaker: 'PT. INDOCEMENT TUNGGAL PRAKARSA', product: 'RDF MSW', net_kg: 17880, trips: 1 },
+      { offtaker: 'PT. INDOCEMENT TUNGGAL PRAKARSA', product: 'RDF LFW', net_kg: 5000, trips: 2 },
+    ] })
+    renderPage(<Beranda />)
+    const itp = await screen.findByTestId('ship-ITP')
+    expect(within(itp).getByText('22,88')).toBeInTheDocument()
+    expect(within(itp).getByText('3')).toBeInTheDocument()
+    const sbi = screen.getByTestId('ship-SBI')
+    expect(within(sbi).getByText('0,00')).toBeInTheDocument()
+  })
+
+  it('opens Penerimaan Wilayah for every role without touching the shared plant filter', async () => {
+    answer(DASH)
+    renderPage(<Beranda />, 'viewer')
+    await screen.findByTestId('card-fresh')
+    expect(screen.queryByRole('button', { name: 'MSW' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Penerimaan Wilayah' }))
+    const fw = await screen.findByTestId('wilayah-Fresh Waste')
+    expect(within(fw).getByText('CENGKARENG')).toBeInTheDocument()
+    expect(within(fw).getByRole('table', { name: 'JAKARTA BARAT' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('wilayah-TPS 3R')).getByText('CAKUNG')).toBeInTheDocument()
+    expect(within(screen.getByTestId('wilayah-total')).getByText('14,50')).toBeInTheDocument()
+    expect(screen.getByText('100,00%')).toBeInTheDocument() // Barat is the only region with Fresh Waste
+    expect(get.mock.calls.some((c) => c[0] === '/dashboard/regions' && !c[1])).toBe(true) // today only, no date param
+    fireEvent.click(screen.getByRole('button', { name: 'Ringkasan' }))
+    expect(await screen.findByTestId('block-msw')).toBeInTheDocument()
   })
 
   it('lets Pengawas and SPV pick the plant and sends it to the API; other roles have no control', async () => {
@@ -88,7 +146,7 @@ describe('Beranda', () => {
     resetDashboardFilters()
     renderPage(<Beranda />, 'viewer')
     await screen.findByTestId('card-fresh')
-    expect(screen.queryByRole('group', { name: 'Plant' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Gabungan' })).not.toBeInTheDocument()
   })
 
   it('shows the four cards and the per-shift table with a total row', async () => {

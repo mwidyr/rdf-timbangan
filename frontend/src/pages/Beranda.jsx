@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { formatTon } from '../format.js'
 import { SHIFTS } from '../txConfigs.js'
 import { useDashboard, useDashboardFilters } from '../dashboard/useDashboard.js'
-import { formatDate } from '../time.js'
+import { formatDate, todayJakarta } from '../time.js'
+import PenerimaanWilayah from './PenerimaanWilayah.jsx'
 import FilterSlot from '../components/FilterSlot.jsx'
-import PlantSwitch, { PLANT_OPTIONS } from '../components/PlantSwitch.jsx'
+import PlantSwitch from '../components/PlantSwitch.jsx'
 import Icon from '../components/Icon.jsx'
 import { EmptyState, ErrorBanner, SkeletonCards, SkeletonTable } from '../components/States.jsx'
 
@@ -64,22 +66,83 @@ function ProdCard({ title, kg, trips, testId, source }) {
   )
 }
 
+const EMPTY_AGG = { net_kg: 0, trips: 0 }
+const sumAgg = (...xs) => xs.reduce((a, x) => ({ net_kg: a.net_kg + x.net_kg, trips: a.trips + x.trips }), EMPTY_AGG)
+
+// The two offtakers the client names; any other offtaker in master data is listed under its own name.
+const OFFTAKER_SHORT = [['INDOCEMENT', 'ITP'], ['SOLUSI BANGUN', 'SBI']]
+const shortOfftaker = (name) => OFFTAKER_SHORT.find(([part]) => name.toUpperCase().includes(part))?.[1] ?? name
+
+// Deliveries to the offtakers (tonnage and trips). ITP and SBI always show, even with nothing sent.
+export function shippingRows(byOfftaker = []) {
+  const rows = new Map(OFFTAKER_SHORT.map(([, label]) => [label, { ...EMPTY_AGG }]))
+  for (const d of byOfftaker) {
+    const label = shortOfftaker(d.offtaker)
+    rows.set(label, sumAgg(rows.get(label) ?? EMPTY_AGG, d))
+  }
+  return [...rows].map(([label, agg]) => ({ label, ...agg }))
+}
+
+function ShippingPanel({ rows }) {
+  return (
+    <div className="ship-panel" data-testid="panel-pengiriman">
+      <h3><Icon name="truck" size={22} /> Pengiriman</h3>
+      {rows.map((r) => (
+        <div className="ship-row" key={r.label} data-testid={`ship-${r.label}`}>
+          <span className="ship-name">{r.label}</span>
+          <span className="ship-ton">{formatTon(r.net_kg)}<small>ton</small></span>
+          <span className="ship-trips">{r.trips}<small>ritase</small></span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// One plant's three figures. A card with no transaction at all says so (ProdCard) instead of showing
+// a bare 0 that looks like a real measurement.
+function PlantBlock({ plant, block }) {
+  const key = plant.toLowerCase()
+  return (
+    <div className="plant-block" data-testid={`block-${key}`}>
+      <div className="sec-title"><span>{plant}</span></div>
+      <div className="cards three">
+        <ProdCard title="Bahan Baku" kg={block.raw_material.net_kg} trips={block.raw_material.trips} testId={`${key}-raw`}
+          source={plant === 'LFW' ? 'Produksi kategori BAHAN BAKU LFW' : 'Penerimaan Fresh Waste atau TPS 3R'} />
+        <ProdCard title="Residu" kg={block.residue.net_kg} trips={block.residue.trips} testId={`${key}-residue`} source={`Produksi kategori residu ${plant}`} />
+        <ProdCard title="Hasil Produksi" kg={block.rdf.net_kg} trips={block.rdf.trips} testId={`${key}-rdf`} source={`Produksi RDF ${plant}`} />
+      </div>
+    </div>
+  )
+}
+
 // Beranda: today's operations at a glance. Same endpoint as Monitoring, so the numbers agree.
 export default function Beranda() {
   const [filters, update] = useDashboardFilters()
   const { data, loading, error, updatedAt, reload } = useDashboard(filters)
+  // Penerimaan Wilayah is a view of Beranda, not a plant: it must not leak into the filters Monitoring shares.
+  const [showRegions, setShowRegions] = useState(false)
 
   const period = filters.date_from === filters.date_to ? formatDate(filters.date_from) : `${formatDate(filters.date_from)} s/d ${formatDate(filters.date_to)}`
   const t = data?.totals
+  const both = data && {
+    raw: sumAgg(data.plants.msw.raw_material, data.plants.lfw.raw_material),
+    residue: sumAgg(data.plants.msw.residue, data.plants.lfw.residue),
+    rdf: sumAgg(data.plants.msw.rdf, data.plants.lfw.rdf),
+  }
 
   return (
     <section className="page wide beranda">
       <h1 className="sr-only">Beranda</h1>
       <div className="sec-title"><span>Ringkasan Operasional Hari Ini</span></div>
-      <p className="sec-sub">Tanggal : {period} <span className="updated" aria-live="polite">{updatedAt ? `- diperbarui ${updatedAt.toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour12: false })}` : ''}</span></p>
+      <p className="sec-sub">Tanggal : {showRegions ? formatDate(todayJakarta()) : period} <span className="updated" aria-live="polite">{updatedAt && !showRegions ? `- diperbarui ${updatedAt.toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour12: false })}` : ''}</span></p>
 
-      <PlantSwitch value={filters.plant} onChange={(plant) => update({ plant })} />
+      <PlantSwitch
+        value={filters.plant}
+        onChange={(plant) => { setShowRegions(false); update({ plant }) }}
+        regions={{ active: showRegions, onToggle: setShowRegions }}
+      />
 
+      {showRegions ? <PenerimaanWilayah /> : <>
       <FilterSlot>
       <div className="card filters" role="search" aria-label="Filter">
         <div className="filter-title"><Icon name="filter" size={16} /> FILTER</div>
@@ -115,11 +178,22 @@ export default function Beranda() {
             <Card tone="orange" icon="truck" title="Total RDF Terkirim" kg={t.delivered.net_kg} trips={t.delivered.trips} testId="card-delivered" />
           </div>
 
-          <div className="sec-title"><span>Hasil Produksi ({PLANT_OPTIONS.find((p) => p.value === filters.plant)?.label ?? 'Gabungan'})</span></div>
-          <div className="cards four">
-            <ProdCard title="Sampah Lama LFW" kg={t.lfw_feed.net_kg} trips={t.lfw_feed.trips} testId="card-lfw-feed" source="Produksi kategori BAHAN BAKU LFW" />
-            <ProdCard title="Residu" kg={t.residue.net_kg} trips={t.residue.trips} testId="card-residue" source="Produksi kategori residu (RESIDU ...)" />
-            <ProdCard title="Hasil Produksi (RDF)" kg={t.rdf_msw.net_kg + t.rdf_lfw.net_kg} trips={t.rdf_msw.trips + t.rdf_lfw.trips} testId="card-production" source="Produksi RDF MSW atau RDF LFW" />
+          <div className="plant-layout">
+            <div className="plant-blocks">
+              {filters.plant === 'gabungan' && (
+                <>
+                  <div className="sec-title"><span>Hasil Produksi (Gabungan)</span></div>
+                  <div className="cards three">
+                    <ProdCard title="Bahan Baku MSW dan LFW" kg={both.raw.net_kg} trips={both.raw.trips} testId="both-raw" source="Penerimaan MSW atau Produksi BAHAN BAKU LFW" />
+                    <ProdCard title="Residu MSW dan LFW" kg={both.residue.net_kg} trips={both.residue.trips} testId="both-residue" source="Produksi kategori residu" />
+                    <ProdCard title="Hasil Produksi MSW dan LFW" kg={both.rdf.net_kg} trips={both.rdf.trips} testId="both-rdf" source="Produksi RDF MSW atau RDF LFW" />
+                  </div>
+                </>
+              )}
+              {filters.plant !== 'lfw' && <PlantBlock plant="MSW" block={data.plants.msw} />}
+              {filters.plant !== 'msw' && <PlantBlock plant="LFW" block={data.plants.lfw} />}
+            </div>
+            <ShippingPanel rows={shippingRows(data.deliveries_by_offtaker)} />
           </div>
 
           <div className="sec-title"><span>Ringkasan per Shift</span></div>
@@ -170,6 +244,7 @@ export default function Beranda() {
           <p className="info-note"><Icon name="info" size={18} /> Data diperbarui otomatis setiap 1 menit dari database operasional.</p>
         </>
       ) : null}
+      </>}
     </section>
   )
 }

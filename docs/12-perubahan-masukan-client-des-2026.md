@@ -16,6 +16,7 @@ Penanda: **[Keputusan pemilik repo]** sudah diputuskan; **[Rekomendasi Claude]**
 | 6 | Filter Plant MSW / LFW / Gabungan | Atribut `plant` pada master kategori, parameter `plant` di `GET /api/dashboard` | Sedang–besar |
 | 7 | Panel Catatan Harian | Tabel `daily_notes`, panel di samping Hasil Produksi Harian | Sedang |
 | 8 | Layar videotron 384×192 px | Ganti placeholder `/tv/lama` dan `/tv/baru` | Sedang |
+| 9 | Beranda per plant, panel Pengiriman, tab Penerimaan Wilayah, videotron penerimaan wilayah | Lihat bagian 9 | Sedang–besar |
 
 ## 1. Riwayat perubahan
 
@@ -112,6 +113,24 @@ Penanda: **[Keputusan pemilik repo]** sudah diputuskan; **[Rekomendasi Claude]**
 - Tata letak tetap 384×192 (rasio 2:1), bukan responsif: tiga angka besar (masuk, proses, hasil akhir) memakai plant hanggar itu. Teks tidak boleh lebih kecil dari yang masih terbaca di panel sekecil itu; tidak ada grafik rumit.
 - Refresh otomatis `TV_REFRESH_SECONDS`; penanda "tidak terhubung" bila API mati, menampilkan data terakhir.
 - Uji dengan viewport 384×192 di Playwright (K-01 sampai K-05 di `09-test-plan-e2e.md`).
+
+## 9. Revisi Beranda dan videotron (10 Des 2026)
+
+Sumber: `notes dashboard produksi.docx` dan jawaban client lewat WhatsApp (10 Des 2026). Pembanding tampilan: `docs/usulan-beranda/usulan-tampilan-beranda-opsi-a-b.pdf`. **Status: diimplementasikan, belum di-commit.** Tanpa migrasi baru.
+
+Jawaban client yang dipakai:
+- Panel **Pengiriman** (ITP dan SBI, tonase dan ritase) muncul di tab MSW, LFW, dan Gabungan, "seperti di gambar".
+- **Bahan Baku MSW** = Fresh Waste + TPS 3R (TPS 3R masuk bahan baku MSW, dipakai untuk memastikan wilayah sudah memenuhi kapasitas). **Bahan Baku LFW** = kategori BAHAN BAKU LFW.
+- Beranda hanya mengikuti **hari ini**; tanggal lain dicek lewat Laporan.
+- Videotron (poin 4) belum dijawab client: dikerjakan sesuai **[Rekomendasi Claude]**, lihat di bawah.
+
+Yang dibangun:
+- **Tab MSW / LFW**: satu blok (Bahan Baku, Residu, Hasil Produksi) dan panel Pengiriman. Baris lama "Hasil Produksi (plant)" diganti.
+- **Tab Gabungan** **[Keputusan Claude, client belum memilih A atau B]**: memakai Opsi A: tiga kartu gabungan bernama "Bahan Baku / Residu / Hasil Produksi MSW dan LFW", lalu blok MSW, blok LFW, dan satu panel Pengiriman (total ITP dan SBI). Menjadi Opsi B cukup dengan menghapus tiga kartu gabungan di `Beranda.jsx`. Kartu gabungan adalah penjumlahan blok MSW dan LFW.
+- **Tab Penerimaan Wilayah** (tampilan Beranda, bukan filter plant, terbuka untuk semua peran termasuk Pelihat): Fresh Waste dan TPS 3R dipisah, per wilayah dan kecamatan, tonase dan ritase, persentase Fresh Waste per wilayah. Endpoint `GET /api/dashboard/regions` (`date_from`/`date_to`, bawaan hari ini).
+- **API**: `GET /api/dashboard` mendapat `plants.msw` dan `plants.lfw` (`raw_material`, `residue`, `rdf`). Panel Pengiriman memakai `deliveries_by_offtaker` yang sudah ada; offtaker bernama INDOCEMENT ditampilkan "ITP", SOLUSI BANGUN "SBI", offtaker lain memakai namanya sendiri; ITP dan SBI selalu tampil walau 0.
+- **Videotron** **[Rekomendasi Claude]**: `GET /api/tv/{layar}` kini hanya memuat penerimaan **Fresh Waste dan TPS 3R hari ini**, masing-masing total, ritase, dan rincian per wilayah (lima wilayah pertama, sisanya digabung "Lainnya" bila lebih dari enam). **Ketiga layar berisi sama** (data penerimaan tidak terikat hanggar); layar kontrol ikut. Kolom lama bahan baku/proses/hasil akhir dihapus dari respons.
+- Tes: `TestDashboardPlantBlocks`, `TestDashboardRegions`, `TestTVScreensFiguresAndToken` (diperbarui), tes Beranda dan TVScreen di frontend.
 
 ## Dampak ke dokumen dan skema
 

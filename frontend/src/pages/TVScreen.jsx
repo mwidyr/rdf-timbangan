@@ -19,18 +19,31 @@ const tonFmt = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximu
 const ton = (kg) => tonFmt.format(kg / 1000)
 const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' })
 
-function Column({ tone, label, figure }) {
+// The panel has room for six rows. More regions than that: the first five, the rest summed as "Lainnya".
+const MAX_ROWS = 6
+export function visibleRegions(regions) {
+  if (regions.length <= MAX_ROWS) return regions
+  const rest = regions.slice(MAX_ROWS - 1)
+  return [...regions.slice(0, MAX_ROWS - 1), { region: 'Lainnya', net_kg: rest.reduce((a, r) => a + r.net_kg, 0), trips: rest.reduce((a, r) => a + r.trips, 0) }]
+}
+const shortName = (name) => name.replace(/^JAKARTA\s+/i, '').toLowerCase().replace(/(^|\s|-)\S/g, (c) => c.toUpperCase())
+
+function Column({ tone, label, received }) {
   return (
-    <div className={`tv-col ${tone}`}>
+    <div className={`tv-col ${tone}`} data-testid={`tv-${tone}`}>
       <div className="tv-label">{label}</div>
-      <div className="tv-value">{figure ? ton(figure.net_kg) : '-'}</div>
-      <div className="tv-unit">ton</div>
-      <div className="tv-trips">{figure ? `${figure.trips} rit` : ''}</div>
+      <div className="tv-value">{received ? ton(received.net_kg) : '-'}<span className="tv-unit"> ton</span></div>
+      <div className="tv-trips">{received ? `${received.trips} ritase` : ''}</div>
+      <ul className="tv-regions">
+        {received && visibleRegions(received.regions).map((r) => (
+          <li key={r.region}><span>{shortName(r.region)}</span><b>{ton(r.net_kg)}</b></li>
+        ))}
+      </ul>
     </div>
   )
 }
 
-// Public, read-only production screen: raw material in, processing, final output, for today. It keeps
+// Public, read-only screen: waste received from the regions today, Fresh Waste and TPS 3R. It keeps
 // the last numbers on screen and says so when the server cannot be reached.
 export default function TVScreen() {
   const { slug } = useParams()
@@ -94,9 +107,8 @@ export default function TVScreen() {
           <p className="tv-msg" role="alert">Tautan layar tidak valid</p>
         ) : (
           <div className="tv-cols">
-            <Column tone="in" label="BAHAN BAKU MASUK" figure={data?.incoming} />
-            <Column tone="proc" label="PROSES" figure={data?.processing} />
-            <Column tone="out" label="HASIL AKHIR" figure={data?.output} />
+            <Column tone="fresh" label="FRESH WASTE" received={data?.fresh_waste} />
+            <Column tone="tps" label="TPS 3R" received={data?.tps3r} />
           </div>
         )}
         {offline && <div className="tv-offline" role="status">TIDAK TERHUBUNG</div>}

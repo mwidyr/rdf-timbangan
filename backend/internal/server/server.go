@@ -45,6 +45,7 @@ func NewRouterWithClock(pool *pgxpool.Pool, cfg config.Config, now func() time.T
 	targetsH := &handlers.TargetsHandler{Pool: pool}
 	editReqH := &handlers.EditRequestsHandler{Pool: pool, Now: now}
 	dashboardH := &handlers.DashboardHandler{Pool: pool, Now: now}
+	regionsH := &handlers.RegionsHandler{Pool: pool, Now: now}
 	auditH := &handlers.AuditHandler{Pool: pool, Now: now}
 	historyH := &handlers.HistoryHandler{Pool: pool, Now: now}
 	notesH := &handlers.NotesHandler{Pool: pool, Now: now}
@@ -70,6 +71,7 @@ func NewRouterWithClock(pool *pgxpool.Pool, cfg config.Config, now func() time.T
 			// Dashboard: every logged-in role (Pelihat included); the handler leaves out transaction rows
 			// for Pelihat.
 			r.Get("/dashboard", dashboardH.Get)
+			r.Get("/dashboard/regions", regionsH.Get)
 
 			// Screen links and tokens: Pengawas only.
 			r.Route("/tv-screens", func(r chi.Router) {

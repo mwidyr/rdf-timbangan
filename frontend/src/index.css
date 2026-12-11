@@ -340,16 +340,18 @@ input:focus, select:focus, textarea:focus { border-color: var(--focus); }
 .tv-head { display: flex; justify-content: flex-start; align-items: center; height: 28px; padding: 0 8px; background: #123a63; font-size: 13px; }
 .tv-head > span { margin-left: auto; }
 .tv-head h1 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
-.tv-cols { display: grid; grid-template-columns: repeat(3, 1fr); height: 164px; }
-.tv-col { display: flex; flex-direction: column; align-items: center; justify-content: center; border-right: 1px solid #1e3a5f; }
+.tv-cols { display: grid; grid-template-columns: repeat(2, 1fr); height: 164px; }
+.tv-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 6px 10px 0; border-right: 1px solid #1e3a5f; min-width: 0; }
 .tv-col:last-child { border-right: 0; }
 .tv-label { font-size: 10px; font-weight: 700; color: #cbd5e1; letter-spacing: 0.04em; }
-.tv-value { white-space: nowrap; font-size: 28px; font-weight: 800; line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.tv-unit { font-size: 12px; color: #cbd5e1; }
-.tv-trips { font-size: 12px; margin-top: 6px; color: #cbd5e1; min-height: 14px; }
-.tv-col.in .tv-value { color: #4ade80; }
-.tv-col.proc .tv-value { color: #fbbf24; }
-.tv-col.out .tv-value { color: #38bdf8; }
+.tv-value { white-space: nowrap; font-size: 26px; font-weight: 800; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tv-unit { font-size: 12px; font-weight: 600; color: #cbd5e1; }
+.tv-trips { font-size: 11px; color: #cbd5e1; min-height: 13px; }
+.tv-regions { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; font-size: 11px; line-height: 14px; }
+.tv-regions li { display: flex; justify-content: space-between; border-top: 1px solid #1e3a5f; }
+.tv-regions b { font-variant-numeric: tabular-nums; }
+.tv-col.fresh .tv-value { color: #4ade80; }
+.tv-col.tps .tv-value { color: #fbbf24; }
 .tv-msg { margin: 0; padding: 60px 12px; text-align: center; font-size: 16px; font-weight: 700; color: #fca5a5; }
 .tv-offline { position: absolute; left: 0; right: 0; bottom: 0; background: #b91c1c; color: #fff; text-align: center; font-size: 12px; font-weight: 700; padding: 3px 0; }
 
@@ -367,3 +369,27 @@ a.btn-secondary { display: inline-block; padding: 6px 10px; border-radius: 6px; 
 .sort-btn:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; border-radius: 3px; }
 .sort-mark { font-size: .7rem; color: #94a3b8; }
 .sort-mark.on { color: var(--navy); }
+
+/* Beranda: per-plant blocks with the Pengiriman panel on the right (client notes, 10 Dec 2026). */
+.cards.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.plant-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+.plant-block .sec-title { margin-top: 14px; }
+.ship-panel { background: #fff; border: 1px solid #d5ddec; border-top: 4px solid #c2410c; border-radius: 8px; padding: 14px 16px; margin-top: 22px; }
+.ship-panel h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: #c2410c; font-size: 1rem; }
+.ship-row { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: baseline; padding: 10px 0; border-top: 1px solid #e6ecf6; font-variant-numeric: tabular-nums; }
+.ship-name { font-weight: 800; color: var(--navy); }
+.ship-ton { font-size: 1.5rem; font-weight: 800; text-align: right; }
+.ship-trips { font-weight: 700; text-align: right; min-width: 70px; }
+.ship-row small { margin-left: 5px; font-size: .75rem; font-weight: 600; color: var(--muted); }
+@media (max-width: 1100px) { .plant-layout { grid-template-columns: 1fr; } .ship-panel { margin-top: 0; } }
+@media (max-width: 700px) { .cards.three { grid-template-columns: 1fr; } }
+
+/* Penerimaan Wilayah */
+.region-share ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, auto); gap: 6px 28px; text-align: left; }
+.region-share li { display: flex; gap: 10px; justify-content: space-between; font-size: .95rem; }
+.region-cat { margin-top: 18px; }
+.region-cat h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--navy); }
+.region-cat h2 small { margin-left: 8px; font-weight: 600; color: var(--muted); }
+.region-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; align-items: start; }
+.region-table th.num, .region-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.region-table tfoot td { font-weight: 800; border-top: 2px solid #b9c8e2; }

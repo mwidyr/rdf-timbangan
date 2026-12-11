@@ -84,7 +84,10 @@ Tampilan gabungan **hanya-baca** semua transaksi timbang (penerimaan + produksi 
 | Profil Saya | Ganti password, bahasa tampilan (Indonesia) | semua yang login |
 | Layar Videotron | Daftar tautan layar, token, tes tampilan | Plant Manager |
 
-### Layar videotron (`/tv/lama`, `/tv/baru`)
+### Beranda: tab plant dan Penerimaan Wilayah
+Tab **MSW**, **LFW**, **Gabungan** (hanya Pengawas dan SPV) menampilkan blok Bahan Baku, Residu, Hasil Produksi per plant dan panel Pengiriman ITP dan SBI. Tab **Penerimaan Wilayah** (semua peran) menampilkan Fresh Waste dan TPS 3R per wilayah dan kecamatan, hanya hari ini. Detail: `12-perubahan-masukan-client-des-2026.md` bagian 9.
+
+### Layar videotron (`/tv/lama`, `/tv/baru`, `/tv/kontrol`)
 Detail: `05-dashboard-spec.md` bagian 4.
 
 ## Perilaku bersama semua halaman
